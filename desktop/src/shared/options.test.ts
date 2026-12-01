@@ -18,7 +18,7 @@ describe("what the user may choose", () => {
   it("is the system's own when nothing is chosen", () => {
     expect(ok(undefined)).toEqual(DEFAULT_OPTIONS)
     expect(ok(null)).toEqual(DEFAULT_OPTIONS)
-    expect(ok({})).toEqual({ command: "", attempts: null, error: 1 })
+    expect(ok({})).toEqual({ command: "", attempts: null, error: 1, timeout: null, tokens: null })
   })
 
   it("takes the command, the attempts and the error, and drops everything else", () => {
@@ -26,6 +26,8 @@ describe("what the user may choose", () => {
       command: "pytest -x",
       attempts: 3,
       error: 2,
+      timeout: null,
+      tokens: null,
     })
   })
 
@@ -73,6 +75,39 @@ describe("what the user may choose", () => {
     ["a text for the error", { error: "first" }],
     ["a list for the attempts", { attempts: [3] }],
     ["a command that is not text", { command: ["pytest"] }],
+  ])("refuses %s", (_what, value) => {
+    expect(problem(value)).not.toBe("")
+  })
+
+  it("takes a time limit and a token limit, empty meaning the system's own", () => {
+    expect(ok({ timeout: 90, tokens: 20_000 })).toMatchObject({ timeout: 90, tokens: 20_000 })
+    expect(ok({ timeout: " 90 ", tokens: "20000" })).toMatchObject({ timeout: 90, tokens: 20_000 })
+    expect(ok({ timeout: "", tokens: "  " })).toMatchObject({ timeout: null, tokens: null })
+    expect(ok({ timeout: null, tokens: null })).toMatchObject({ timeout: null, tokens: null })
+  })
+
+  it("accepts the limits of the time and the tokens and refuses what is just beyond them", () => {
+    expect(ok({ timeout: 1 }).timeout).toBe(1)
+    expect(ok({ timeout: 3600 }).timeout).toBe(3600)
+    expect(problem({ timeout: 0 })).toContain("from 1 to 3600")
+    expect(problem({ timeout: 3601 })).toContain("from 1 to 3600")
+    expect(ok({ tokens: 1000 }).tokens).toBe(1000)
+    expect(ok({ tokens: 1_000_000 }).tokens).toBe(1_000_000)
+    expect(problem({ tokens: 999 })).toContain("from 1000 to 1000000")
+    expect(problem({ tokens: 1_000_001 })).toContain("from 1000 to 1000000")
+  })
+
+  it.each([
+    ["a text for the time limit", { timeout: "soon" }],
+    ["decimals for the time limit", { timeout: 2.5 }],
+    ["a negative time limit", { timeout: -1 }],
+    ["an exponent for the time limit", { timeout: "1e2" }],
+    ["a boolean for the time limit", { timeout: true }],
+    ["a list for the time limit", { timeout: [30] }],
+    ["a text for the token limit", { tokens: "many" }],
+    ["decimals for the token limit", { tokens: 1000.5 }],
+    ["an exponent for the token limit", { tokens: "1e5" }],
+    ["an object for the token limit", { tokens: { max: 5000 } }],
   ])("refuses %s", (_what, value) => {
     expect(problem(value)).not.toBe("")
   })

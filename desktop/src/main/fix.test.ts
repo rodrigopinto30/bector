@@ -880,3 +880,104 @@ describe("the errors the tests show", () => {
     expect((await fixer.test()).errors).toEqual(["ValueError: bad key [hidden]"])
   })
 })
+
+describe("the limits the user chose", () => {
+  const chosen = (change: Partial<FixOptions>): FixOptions => ({ ...DEFAULT_OPTIONS, ...change })
+  const EXEC = ["compose", "exec", "-T", "-e", "PYTHONUNBUFFERED=1"]
+
+  /** The environment the program of the system was started with, from the arguments of docker. */
+  function environmentOf(argvs: ReadonlyArray<readonly string[]>): string[] {
+    const exec = argvs.find((args) => args.includes("healer"))
+    if (exec === undefined) {
+      return []
+    }
+    const before = exec.slice(0, exec.indexOf("cli"))
+    return before.flatMap((word, index) => (before[index - 1] === "-e" ? [word] : []))
+  }
+
+  it("gives the time limit to the tests, to the search and to the application, as an option", async () => {
+    const tests = computer({ code: 0 })
+    await tests.fixer.test(chosen({ timeout: 45 }))
+    expect(tests.healerArgs()).toEqual([["healer", "test", "--timeout", "45"]])
+    const search = computer({ code: 0, saved: true })
+    await search.fixer.find(chosen({ timeout: 45, command: "pytest tests" }))
+    expect(search.healerArgs()).toEqual([
+      [
+        "healer",
+        "run",
+        "pytest tests",
+        "--timeout",
+        "45",
+        "--no-apply",
+        "--save",
+        PATCH_FILE,
+        "--error",
+        "1",
+      ],
+    ])
+    const patch = saved("app.py")
+    const applying = computer({ patch, code: 0 })
+    await applying.fixer.apply(patchId(patch), chosen({ timeout: 45 }))
+    expect(applying.healerArgs()).toEqual([["healer", "apply", "-", "--timeout", "45", "--yes"]])
+  })
+
+  it("gives the token limit to the search only, through the environment of the program", async () => {
+    const search = computer({ code: 0, saved: true })
+    await search.fixer.find(chosen({ tokens: 20_000 }))
+    expect(environmentOf(search.argvs)).toEqual(["PYTHONUNBUFFERED=1", "REPAIR_MAX_TOKENS=20000"])
+    expect(search.healerArgs()[0]).not.toContain("20000")
+    const tests = computer({ code: 0 })
+    await tests.fixer.test(chosen({ tokens: 20_000 }))
+    expect(environmentOf(tests.argvs)).toEqual(["PYTHONUNBUFFERED=1"])
+    const patch = saved("app.py")
+    const applying = computer({ patch, code: 0 })
+    await applying.fixer.apply(patchId(patch), chosen({ tokens: 20_000 }))
+    expect(environmentOf(applying.argvs)).toEqual(["PYTHONUNBUFFERED=1"])
+  })
+
+  it("leaves out what was not chosen", async () => {
+    const search = computer({ code: 0, saved: true })
+    await search.fixer.find(chosen({}))
+    expect(environmentOf(search.argvs)).toEqual(["PYTHONUNBUFFERED=1"])
+    expect(search.healerArgs()[0]).not.toContain("--timeout")
+    expect(EXEC).toHaveLength(5)
+  })
+
+  it("says in the question how many tokens and attempts were allowed", async () => {
+    const detail = async (options: FixOptions) => {
+      const { fixer, questions } = computer({ code: 0, saved: true })
+      await fixer.find(options)
+      return questions[0]?.detail ?? ""
+    }
+    expect(await detail(chosen({}))).toContain("up to the limits in its settings.")
+    expect(await detail(chosen({ tokens: 20_000 }))).toContain(
+      "up to the attempt limit in its settings and 20000 tokens.",
+    )
+    expect(await detail(chosen({ attempts: 2, tokens: 20_000 }))).toContain(
+      "up to 2 attempts and 20000 tokens.",
+    )
+    expect(await detail(chosen({ attempts: 1 }))).toContain(
+      "up to 1 attempt and the token limit in its settings.",
+    )
+  })
+
+  it("says that the tests were stopped for taking too long, and not just that they failed", async () => {
+    const { fixer } = computer({
+      code: 1,
+      prints: ["command    python -m pytest", "result     timed out in 1.0s"],
+    })
+    const outcome = await fixer.test(chosen({ timeout: 1 }))
+    expect(outcome.outcome).toBe("failed")
+    expect(outcome.message).toBe(
+      "The tests did not end within their time limit, so they were stopped. The output below says what ran.",
+    )
+  })
+
+  it("does not take a line of the output that only looks like it for a timeout", async () => {
+    const { fixer } = computer({
+      code: 1,
+      prints: ["  result     timed out", "the result timed out", "result  timed out"],
+    })
+    expect((await fixer.test()).message).toBe("The output below says which ones, and why.")
+  })
+})
