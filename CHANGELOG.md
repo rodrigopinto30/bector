@@ -10,6 +10,10 @@ Every notable change to this project, newest first. The format follows [Keep a C
 - The **Fix** section of the desktop app has **Options**: the test command (for example `pytest tests/unit -x`, which also tests a fix again when it is applied), how many patches to try, and which of the errors that the tests show to fix. The system still allows only `pytest` and `python -m pytest` with arguments inside the project, and the app says so when it refuses a command. The choices are checked by the page and again by the app's main process, and a command reaches the system as one argument that no shell reads. The command and the attempts are kept for the next time.
 - The **Options** of the **Fix** section also take a **time limit** for each run of the tests and a **token limit** for a search for a fix. The first reaches the system as its `--timeout` option, and the app says when the tests failed because they were stopped for taking too long. The second reaches it through its settings, so a search stops when another attempt would likely go over the budget, and the question before asking Claude says the limit. Both are kept for the next time.
 
+### Changed
+
+- **Stop** in the desktop app no longer restarts the test sandbox. The sandbox notices by itself that its client left (since 1.3.0), so the restart was only a safety net for images built before. It needs the images of 1.3.0 or later: `./stop.sh && ./start.sh` rebuilds them. With an older sandbox, a run that was stopped goes on there until its tests end or reach their time limit.
+
 ### Fixed
 
 - The command line no longer prints `Could not fully remove sandbox ...` when a run of the tests is stopped. The copy belongs to the test sandbox while it runs, and the sandbox deletes it by itself when its client leaves, so there was nothing for anyone to do. A copy that this user owns and cannot remove is still a warning.

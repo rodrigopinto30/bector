@@ -40,8 +40,6 @@ interface Options {
   answer?: boolean
   /** The id file is written only after this many attempts to read it. */
   killMisses?: number
-  /** The sandbox cannot be restarted. */
-  sandboxFails?: boolean
   /** The text of the saved fix, or null when there is none. */
   patch?: string | null
   /** The program in the container waits until the test opens the gate. */
@@ -85,9 +83,6 @@ function computer(options: Options = {}) {
     }
     if (line.endsWith(" cat /data/healer/fix.json")) {
       return patch === null ? result(1) : result(0, "", patch)
-    }
-    if (line === "docker compose restart -t 2 sandbox") {
-      return result(options.sandboxFails ? 1 : 0)
     }
     if (line.includes('kill -INT "$(cat "$1")"')) {
       if (killMisses > 0) {
@@ -406,35 +401,30 @@ describe("one run at a time, and stopping it", () => {
     expect(calls.filter((call) => call.includes('kill -INT "$(cat "$1")"'))).toHaveLength(1)
   })
 
-  it("frees the test sandbox when a run is stopped, because it would go on with its copy", async () => {
+  it("does not restart the test sandbox when a run is stopped, because it notices by itself", async () => {
     const { fixer, waitForStart, calls } = computer()
     const running = fixer.test()
     await waitForStart
     await fixer.cancel()
-    await running
-    expect(calls.filter((call) => call === "docker compose restart -t 2 sandbox")).toHaveLength(1)
+    expect(await running).toEqual({
+      kind: "test",
+      outcome: "cancelled",
+      message: "Your files were not changed.",
+    })
+    expect(calls.some((call) => call.includes("restart") || call.includes("sandbox"))).toBe(false)
   })
 
-  it("says so when the sandbox could not be freed", async () => {
-    const { fixer, waitForStart } = computer({ sandboxFails: true })
-    const running = fixer.test()
-    await waitForStart
-    await fixer.cancel()
-    expect((await running).message).toBe(
-      "Your files were not changed. The test sandbox could not be freed and may stay busy for a few minutes.",
+  it("does not restart it after a run that took too long, or one that ended by itself", async () => {
+    const slow = computer({ code: null, failed: "timeout" })
+    await slow.fixer.test()
+    expect(slow.calls.some((call) => call.includes("restart") || call.includes("sandbox"))).toBe(
+      false,
     )
-  })
-
-  it("frees the sandbox after a run that took too long, too", async () => {
-    const { fixer, calls } = computer({ code: null, failed: "timeout" })
-    await fixer.test()
-    expect(calls).toContain("docker compose restart -t 2 sandbox")
-  })
-
-  it("leaves the sandbox alone when a run ends by itself", async () => {
-    const { fixer, calls } = computer({ code: 1 })
-    await fixer.test()
-    expect(calls.some((call) => call.includes("restart"))).toBe(false)
+    const done = computer({ code: 1 })
+    await done.fixer.test()
+    expect(done.calls.some((call) => call.includes("restart") || call.includes("sandbox"))).toBe(
+      false,
+    )
   })
 
   it("warns that tokens already spent are not returned when a fix search is stopped", async () => {
