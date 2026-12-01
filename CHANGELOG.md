@@ -4,6 +4,10 @@ Every notable change to this project, newest first. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-01
+
+The desktop app gives more control over a run and can use a key without saving it: the test command, the attempts, the time and the tokens of a run, which error to fix, and a key for one session when the secret store cannot keep one.
+
 ### Added
 
 - The desktop app can use an Anthropic key for **this session only**: **Use this session only** checks the key with Anthropic and keeps it in the memory of the app, never in a file, until the app closes or **Stop using it** is pressed. When the system's secret store cannot keep a key (it is locked, or there is none), this is how a key is given: the main button becomes **Check and use this session**, and nothing asks the secret store, so there is no wait. The key of the session is the one the services get when they are restarted, and the services keep it until they restart without it.
@@ -21,6 +25,21 @@ Every notable change to this project, newest first. The format follows [Keep a C
 ### Security
 
 - `cross-spawn` is updated from 7.0.6 to 7.1.2 in the locks of the panel and of the desktop app, because of GHSA-ghv9-86vm-4v8m (command injection when spawning batch files on Windows). It is a dependency of the linter, so it is a development tool and not part of what ships, which the audit confirmed; the audit of both apps would have failed on it.
+
+### Upgrading to 1.4.0
+
+```bash
+git pull
+./stop.sh && ./start.sh
+```
+
+Nothing has to be converted by hand. `./start.sh` rebuilds the images, which this version needs: the desktop app no longer restarts the test sandbox when you press **Stop**, because the sandbox notices by itself that its client left, and that is in the code of its image. With an older image, a run that was stopped goes on in the sandbox until its tests end.
+
+If you use the desktop app, Electron's program is the same as in 1.3.0: nothing to download again. A key used for this session only is never saved, so it is asked again each time the app opens; to keep a key, the secret store has to be unlocked.
+
+### Compatibility within a team
+
+Nodes on 1.3.0 and 1.4.0 send and read the same messages. Nothing a team shares changes: this version touches the desktop app, the lock of the linter, and one log message of the command line.
 
 ## [1.3.0] - 2026-11-24
 
@@ -207,7 +226,8 @@ docker compose --profile team up -d listener   # only if you run the team listen
 - Nodes from before #23 neither send nor receive results. Results travel on their own topic, `MQTT_TOPIC/results`, so those nodes never see one.
 - A team with nodes of different versions still works; upgrading every node brings the ranking to all of them.
 
-[Unreleased]: https://github.com/rodrigopinto30/bector/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/rodrigopinto30/bector/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/rodrigopinto30/bector/releases/tag/v1.4.0
 [1.3.0]: https://github.com/rodrigopinto30/bector/releases/tag/v1.3.0
 [1.2.0]: https://github.com/rodrigopinto30/bector/releases/tag/v1.2.0
 [1.1.0]: https://github.com/rodrigopinto30/bector/releases/tag/v1.1.0
