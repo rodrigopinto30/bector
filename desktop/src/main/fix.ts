@@ -50,6 +50,9 @@ export interface FixDeps {
  */
 const ERROR_LINE = /^\[(\d{1,3})\] (.+)$/
 
+/** How the system says that a run of the tests was stopped for taking too long. */
+const TIMED_OUT = /^result {5}timed out/
+
 /** The text of an Anthropic key, which must never reach the page. */
 const KEY_SHAPE = /sk-ant-[A-Za-z0-9_-]{8,}/g
 
@@ -195,11 +198,7 @@ export class Fixer {
         title: "Look for a fix",
         message: "Look for a fix for the tests of your project?",
         detail:
-          `The system may ask Claude for patches with your Anthropic key, which spends tokens, up to ${
-            options.attempts === null
-              ? "the limits in its settings"
-              : `${options.attempts === 1 ? "1 attempt" : `${options.attempts} attempts`} and the token limit in its settings`
-          }. ` +
+          `The system may ask Claude for patches with your Anthropic key, which spends tokens, up to ${limitsSaid(options)}. ` +
           "A fix already stored on this computer, or one from your team, is tried first and costs nothing. " +
           "Your files are not changed: the fix is only saved.",
         ok: "Look for a fix",
@@ -217,7 +216,7 @@ export class Fixer {
   private async runTests(current: Current, options: FixOptions): Promise<FixResult> {
     const outcome = await this.inside(
       current,
-      ["healer", "test", ...commandOf(options)],
+      ["healer", "test", ...commandOf(options), ...limitOf(options)],
       TEST_TIMEOUT_MS,
     )
     if (current.cancelled) {
@@ -237,7 +236,9 @@ export class Fixer {
         return {
           kind: "test",
           outcome: "failed",
-          message: "The output below says which ones, and why.",
+          message: outcome.timedOut
+            ? "The tests did not end within their time limit, so they were stopped. The output below says what ran."
+            : "The output below says which ones, and why.",
           ...(outcome.errors.length > 0 ? { errors: outcome.errors } : {}),
         }
       default:
@@ -253,6 +254,7 @@ export class Fixer {
         "healer",
         "run",
         ...commandOf(options),
+        ...limitOf(options),
         "--no-apply",
         "--save",
         PATCH_FILE,
@@ -261,6 +263,9 @@ export class Fixer {
         ...(options.attempts === null ? [] : ["--attempts", String(options.attempts)]),
       ],
       FIND_TIMEOUT_MS,
+      undefined,
+      // The system reads its token limit from its settings, which come from the environment.
+      options.tokens === null ? {} : { REPAIR_MAX_TOKENS: String(options.tokens) },
     )
     if (current.cancelled) {
       return cancelled("fix", current.sandboxBusy)
@@ -322,7 +327,7 @@ export class Fixer {
     // nothing can change the fix between the review and the application.
     const outcome = await this.inside(
       current,
-      ["healer", "apply", "-", ...commandOf(options), "--yes"],
+      ["healer", "apply", "-", ...commandOf(options), ...limitOf(options), "--yes"],
       APPLY_TIMEOUT_MS,
       saved,
     )
@@ -349,8 +354,15 @@ export class Fixer {
   }
 
   /** Runs a command of the system in the cli container, line by line. */
-  private async inside(current: Current, command: string[], timeoutMs: number, input?: string) {
+  private async inside(
+    current: Current,
+    command: string[],
+    timeoutMs: number,
+    input?: string,
+    environment: Readonly<Record<string, string>> = {},
+  ) {
     let error = ""
+    let timedOut = false
     const errors: string[] = []
     current.started = true
     const result = await this.deps.run(
@@ -361,6 +373,7 @@ export class Fixer {
         "-T",
         "-e",
         "PYTHONUNBUFFERED=1",
+        ...Object.entries(environment).flatMap(([name, value]) => ["-e", `${name}=${value}`]),
         "cli",
         "sh",
         "-c",
@@ -377,6 +390,9 @@ export class Fixer {
           const shown = clean(line)
           if (shown.startsWith("error:")) {
             error = shown.slice("error:".length).trim()
+          }
+          if (TIMED_OUT.test(shown)) {
+            timedOut = true
           }
           const listed = ERROR_LINE.exec(shown)
           if (listed !== null && Number(listed[1]) === errors.length + 1) {
@@ -395,7 +411,7 @@ export class Fixer {
     if (stopped) {
       current.sandboxBusy = !(await this.freeSandbox())
     }
-    return { code: result.code, failed: result.failed, error, errors }
+    return { code: result.code, failed: result.failed, error, errors, timedOut }
   }
 
   /**
@@ -430,9 +446,30 @@ export class Fixer {
   }
 }
 
+/** The time limit of each run as the program's option, or nothing for the system's own. */
+function limitOf(options: FixOptions): string[] {
+  return options.timeout === null ? [] : ["--timeout", String(options.timeout)]
+}
+
 /** The test command as the program's argument, or nothing for the system's own. */
 function commandOf(options: FixOptions): string[] {
   return options.command === "" ? [] : [options.command]
+}
+
+/** What the question before spending tokens says about the limits of the search. */
+function limitsSaid(options: FixOptions): string {
+  if (options.attempts === null && options.tokens === null) {
+    return "the limits in its settings"
+  }
+  const attempts =
+    options.attempts === null
+      ? "the attempt limit in its settings"
+      : options.attempts === 1
+        ? "1 attempt"
+        : `${options.attempts} attempts`
+  const tokens =
+    options.tokens === null ? "the token limit in its settings" : `${options.tokens} tokens`
+  return `${attempts} and ${tokens}`
 }
 
 function noReview(message: string): FixReviewResult {

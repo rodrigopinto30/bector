@@ -439,7 +439,7 @@ describe("the fix", () => {
     expect(await handlers["fix:status"]()).toEqual({ running: null, saved: false })
   })
 
-  const NOTHING = '[{"command":"","attempts":null,"error":1}]'
+  const NOTHING = '[{"command":"","attempts":null,"error":1,"timeout":null,"tokens":null}]'
 
   it("runs the tests and looks for a fix with the system's own choices when the page chooses nothing", async () => {
     const { handlers, fixed } = setup()
@@ -467,8 +467,8 @@ describe("the fix", () => {
       attempts: null,
     })
     expect(fixed).toEqual([
-      'find([{"command":"pytest tests/unit -x","attempts":3,"error":2}])',
-      'test([{"command":"python -m pytest","attempts":null,"error":1}])',
+      'find([{"command":"pytest tests/unit -x","attempts":3,"error":2,"timeout":null,"tokens":null}])',
+      'test([{"command":"python -m pytest","attempts":null,"error":1,"timeout":null,"tokens":null}])',
     ])
   })
 
@@ -513,7 +513,9 @@ describe("the fix", () => {
     const id = "a".repeat(64)
     const apply = handlers["fix:apply"] as (...values: unknown[]) => Promise<unknown>
     expect(await apply(id, { path: "/etc/passwd" }, "--yes")).toEqual(DONE("apply"))
-    expect(fixed).toEqual([`apply(["${id}",{"command":"","attempts":null,"error":1}])`])
+    expect(fixed).toEqual([
+      `apply(["${id}",{"command":"","attempts":null,"error":1,"timeout":null,"tokens":null}])`,
+    ])
   })
 
   it("tests the fix again with the test command the user chose", async () => {
@@ -522,7 +524,7 @@ describe("the fix", () => {
     const apply = handlers["fix:apply"] as (...values: unknown[]) => Promise<unknown>
     await apply(id, { command: "pytest tests/unit", attempts: 9, error: 4 })
     expect(fixed).toEqual([
-      `apply(["${id}",{"command":"pytest tests/unit","attempts":9,"error":4}])`,
+      `apply(["${id}",{"command":"pytest tests/unit","attempts":9,"error":4,"timeout":null,"tokens":null}])`,
     ])
   })
 

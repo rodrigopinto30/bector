@@ -11,13 +11,25 @@ export interface FixOptions {
   attempts: number | null
   /** Which of the errors the tests show to fix; the first by default. */
   error: number
+  /** The most seconds each run of the tests may take, or null for the system's own. */
+  timeout: number | null
+  /** The most tokens a search may use in all its attempts, or null for the system's own. */
+  tokens: number | null
 }
 
-export const DEFAULT_OPTIONS: FixOptions = { command: "", attempts: null, error: 1 }
+export const DEFAULT_OPTIONS: FixOptions = {
+  command: "",
+  attempts: null,
+  error: 1,
+  timeout: null,
+  tokens: null,
+}
 
 export const COMMAND_LIMIT = 200
 export const ATTEMPTS_RANGE = { min: 1, max: 10 } as const
 export const ERROR_RANGE = { min: 1, max: 100 } as const
+export const TIMEOUT_RANGE = { min: 1, max: 3600 } as const
+export const TOKENS_RANGE = { min: 1000, max: 1_000_000 } as const
 
 export type OptionsCheck = { ok: true; options: FixOptions } | { ok: false; problem: string }
 
@@ -36,6 +48,17 @@ function whole(value: unknown, min: number, max: number): number | null {
   return typeof number === "number" && Number.isInteger(number) && number >= min && number <= max
     ? number
     : null
+}
+
+/** Nothing chosen is null, a whole number in the range is itself, and anything else is undefined. */
+function optional(value: unknown, min: number, max: number): number | null | undefined {
+  if (value === undefined || value === null) {
+    return null
+  }
+  if (typeof value === "string" && value.trim() === "") {
+    return null
+  }
+  return whole(value, min, max) ?? undefined
 }
 
 /**
@@ -78,5 +101,19 @@ export function checkOptions(value: unknown): OptionsCheck {
       problem: `The error must be a whole number from ${ERROR_RANGE.min} to ${ERROR_RANGE.max}.`,
     }
   }
-  return { ok: true, options: { command, attempts, error } }
+  const timeout = optional(record["timeout"], TIMEOUT_RANGE.min, TIMEOUT_RANGE.max)
+  if (timeout === undefined) {
+    return {
+      ok: false,
+      problem: `The time limit must be a whole number of seconds from ${TIMEOUT_RANGE.min} to ${TIMEOUT_RANGE.max}.`,
+    }
+  }
+  const tokens = optional(record["tokens"], TOKENS_RANGE.min, TOKENS_RANGE.max)
+  if (tokens === undefined) {
+    return {
+      ok: false,
+      problem: `The token limit must be a whole number from ${TOKENS_RANGE.min} to ${TOKENS_RANGE.max}.`,
+    }
+  }
+  return { ok: true, options: { command, attempts, error, timeout, tokens } }
 }

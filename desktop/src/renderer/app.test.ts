@@ -730,20 +730,40 @@ describe("what the page checks before it asks", () => {
     { command: "pytest", attempts: "", error: 101 },
     { command: "pytest", attempts: "", error: 1.5 },
     { command: "pytest", attempts: "", error: Number.NaN },
+    { command: "pytest", attempts: "", error: 1, timeout: "30", tokens: "50000" },
+    { command: "pytest", attempts: "", error: 1, timeout: " 30 ", tokens: " 1000 " },
+    { command: "pytest", attempts: "", error: 1, timeout: "1", tokens: "1000000" },
+    { command: "pytest", attempts: "", error: 1, timeout: "3600", tokens: "" },
+    { command: "pytest", attempts: "", error: 1, timeout: "0", tokens: "" },
+    { command: "pytest", attempts: "", error: 1, timeout: "3601", tokens: "" },
+    { command: "pytest", attempts: "", error: 1, timeout: "soon", tokens: "" },
+    { command: "pytest", attempts: "", error: 1, timeout: "1.5", tokens: "" },
+    { command: "pytest", attempts: "", error: 1, timeout: "-5", tokens: "" },
+    { command: "pytest", attempts: "", error: 1, timeout: "", tokens: "999" },
+    { command: "pytest", attempts: "", error: 1, timeout: "", tokens: "1000001" },
+    { command: "pytest", attempts: "", error: 1, timeout: "", tokens: "many" },
+    { command: "pytest", attempts: "", error: 1, timeout: "", tokens: "1e5" },
   ]
 
   it("are the rules of the main process, so that what the page lets through is not refused there", () => {
-    for (const choice of CHOICES) {
+    for (const choice of CHOICES.map((typed) => ({ timeout: "", tokens: "", ...typed }))) {
       expect(checkChoice(choice), JSON.stringify(choice)).toEqual(checkOptions(choice))
     }
   })
 
   it("say what is wrong in words, and give the options cleaned up when all is well", () => {
-    expect(checkChoice({ command: " pytest -x ", attempts: "4", error: 2 })).toEqual({
+    const typed = { timeout: "", tokens: "" }
+    expect(checkChoice({ ...typed, command: " pytest -x ", attempts: "4", error: 2 })).toEqual({
       ok: true,
-      options: { command: "pytest -x", attempts: 4, error: 2 },
+      options: { command: "pytest -x", attempts: 4, error: 2, timeout: null, tokens: null },
     })
-    expect(checkChoice({ command: "-x", attempts: "", error: 1 })).toMatchObject({
+    expect(
+      checkChoice({ command: "", attempts: "", error: 1, timeout: "90", tokens: "20000" }),
+    ).toEqual({
+      ok: true,
+      options: { command: "", attempts: null, error: 1, timeout: 90, tokens: 20000 },
+    })
+    expect(checkChoice({ ...typed, command: "-x", attempts: "", error: 1 })).toMatchObject({
       ok: false,
       problem: expect.stringContaining("one line") as string,
     })
@@ -771,6 +791,9 @@ describe("choosing which error to fix", () => {
     expect(OPTIONS_HELP.command).toContain("pytest and python -m pytest")
     expect(OPTIONS_HELP.command).toContain("200")
     expect(OPTIONS_HELP.attempts).toContain("from 1 to 10")
+    expect(OPTIONS_HELP.timeout).toContain("from 1 to 3600")
+    expect(OPTIONS_HELP.tokens).toContain("from 1000 to 1000000")
+    expect(OPTIONS_HELP.tokens).toContain("what it costs")
     expect(OPTIONS_HELP.error).toContain("Run the tests to list them")
     expect(OPTIONS_HELP.error).toContain("every test passes with it")
   })

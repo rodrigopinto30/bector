@@ -588,6 +588,8 @@ export function reviewCard(review: FixReview): Card {
 const COMMAND_LIMIT = 200
 const ATTEMPTS_RANGE = { min: 1, max: 10 } as const
 const ERROR_RANGE = { min: 1, max: 100 } as const
+const TIMEOUT_RANGE = { min: 1, max: 3600 } as const
+const TOKENS_RANGE = { min: 1000, max: 1_000_000 } as const
 
 function hasControl(text: string): boolean {
   return [...text].some((character) => {
@@ -608,6 +610,8 @@ export function checkChoice(choice: {
   command: string
   attempts: string
   error: number
+  timeout: string
+  tokens: string
 }): { ok: true; options: FixOptions } | { ok: false; problem: string } {
   const command = choice.command.trim()
   if (command.length > COMMAND_LIMIT || hasControl(command) || command.startsWith("-")) {
@@ -633,7 +637,27 @@ export function checkChoice(choice: {
       problem: `The error must be a whole number from ${ERROR_RANGE.min} to ${ERROR_RANGE.max}.`,
     }
   }
-  return { ok: true, options: { command, attempts, error } }
+  const timeout =
+    choice.timeout.trim() === ""
+      ? null
+      : whole(choice.timeout.trim(), TIMEOUT_RANGE.min, TIMEOUT_RANGE.max)
+  if (choice.timeout.trim() !== "" && timeout === null) {
+    return {
+      ok: false,
+      problem: `The time limit must be a whole number of seconds from ${TIMEOUT_RANGE.min} to ${TIMEOUT_RANGE.max}.`,
+    }
+  }
+  const tokens =
+    choice.tokens.trim() === ""
+      ? null
+      : whole(choice.tokens.trim(), TOKENS_RANGE.min, TOKENS_RANGE.max)
+  if (choice.tokens.trim() !== "" && tokens === null) {
+    return {
+      ok: false,
+      problem: `The token limit must be a whole number from ${TOKENS_RANGE.min} to ${TOKENS_RANGE.max}.`,
+    }
+  }
+  return { ok: true, options: { command, attempts, error, timeout, tokens } }
 }
 
 /** One way to choose which error of the tests to fix. */
@@ -661,6 +685,8 @@ export function errorChoices(errors: readonly string[]): ErrorChoice[] {
 export const OPTIONS_HELP = {
   command: `Leave it empty to use the system's own. The system allows only pytest and python -m pytest, with arguments that stay inside the project, such as pytest tests/unit -x. At most ${COMMAND_LIMIT} characters.`,
   attempts: `The most patches the system tries before it gives up, from ${ATTEMPTS_RANGE.min} to ${ATTEMPTS_RANGE.max}. Leave it empty to use the system's own number.`,
+  timeout: `The most seconds each run of the tests may take before it is stopped, from ${TIMEOUT_RANGE.min} to ${TIMEOUT_RANGE.max}. Leave it empty to use the system's own.`,
+  tokens: `The most tokens a search for a fix may use in all its attempts, from ${TOKENS_RANGE.min} to ${TOKENS_RANGE.max}, which bounds what it costs. Leave it empty to use the system's own.`,
   error:
     "When the tests show more than one error, which of them to fix. A fix counts only when every test passes with it, so this helps when the errors have one cause. Run the tests to list them.",
 } as const
@@ -813,28 +839,48 @@ function banner(notice: Notice, onDismiss?: () => void): HTMLElement {
   return element
 }
 
-function rememberedChoice(): { command: string; attempts: string } {
+/** What the user typed about a run, as the fields hold it. */
+interface Typed {
+  command: string
+  attempts: string
+  timeout: string
+  tokens: string
+}
+
+function rememberedChoice(): Typed {
+  const nothing: Typed = { command: "", attempts: "", timeout: "", tokens: "" }
   try {
     const raw = window.localStorage.getItem(OPTIONS_KEY)
     const value: unknown = raw === null ? null : JSON.parse(raw)
     if (typeof value === "object" && value !== null) {
-      const { command, attempts } = value as Record<string, unknown>
+      const kept = value as Record<string, unknown>
+      const text = (name: keyof Typed): string => {
+        const found = kept[name]
+        return typeof found === "string" ? found : ""
+      }
       return {
-        command: typeof command === "string" ? command : "",
-        attempts: typeof attempts === "string" ? attempts : "",
+        command: text("command"),
+        attempts: text("attempts"),
+        timeout: text("timeout"),
+        tokens: text("tokens"),
       }
     }
   } catch {
     // Nothing was kept, or it cannot be read.
   }
-  return { command: "", attempts: "" }
+  return nothing
 }
 
-function rememberChoice(choice: { command: string; attempts: string }): void {
+function rememberChoice(choice: Typed): void {
   try {
     window.localStorage.setItem(
       OPTIONS_KEY,
-      JSON.stringify({ command: choice.command, attempts: choice.attempts }),
+      JSON.stringify({
+        command: choice.command,
+        attempts: choice.attempts,
+        timeout: choice.timeout,
+        tokens: choice.tokens,
+      }),
     )
   } catch {
     // The choice is only not kept.
@@ -1104,6 +1150,19 @@ function main(): void {
     attempts.max = String(ATTEMPTS_RANGE.max)
     attempts.placeholder = "the system's own"
     attempts.value = state.choice.attempts
+    const timeout = node("input", "input")
+    timeout.type = "number"
+    timeout.min = String(TIMEOUT_RANGE.min)
+    timeout.max = String(TIMEOUT_RANGE.max)
+    timeout.placeholder = "the system's own"
+    timeout.value = state.choice.timeout
+    const tokens = node("input", "input")
+    tokens.type = "number"
+    tokens.min = String(TOKENS_RANGE.min)
+    tokens.max = String(TOKENS_RANGE.max)
+    tokens.step = "1000"
+    tokens.placeholder = "the system's own"
+    tokens.value = state.choice.tokens
     const error = node("select", "input")
     const problem = node("p", "field-problem")
     problem.setAttribute("role", "alert")
@@ -1114,7 +1173,9 @@ function main(): void {
       "",
       node("summary", "options-summary", "Options"),
       field("fix-command", "Test command", OPTIONS_HELP.command, command),
+      field("fix-timeout", "Time limit (seconds)", OPTIONS_HELP.timeout, timeout),
       field("fix-attempts", "Attempts", OPTIONS_HELP.attempts, attempts),
+      field("fix-tokens", "Token limit", OPTIONS_HELP.tokens, tokens),
       field("fix-error", "Error to fix", OPTIONS_HELP.error, error),
       problem,
     )
@@ -1122,23 +1183,28 @@ function main(): void {
     const changed = () => {
       state.choice.command = command.value
       state.choice.attempts = attempts.value
+      state.choice.timeout = timeout.value
+      state.choice.tokens = tokens.value
       state.optionsProblem = ""
       problem.textContent = ""
       problem.hidden = true
       rememberChoice(state.choice)
     }
-    command.addEventListener("input", changed)
-    attempts.addEventListener("input", changed)
+    for (const control of [command, attempts, timeout, tokens]) {
+      control.addEventListener("input", changed)
+    }
     error.addEventListener("change", () => {
       state.choice.error = Number(error.value)
     })
-    return { details, command, attempts, error, problem }
+    return { details, command, attempts, timeout, tokens, error, problem }
   })()
 
   function renderOptions(): void {
     const busy = state.fix !== null
     optionControls.command.disabled = busy
     optionControls.attempts.disabled = busy
+    optionControls.timeout.disabled = busy
+    optionControls.tokens.disabled = busy
     const choices = errorChoices(state.errors)
     optionControls.error.replaceChildren(
       ...choices.map((choice) => {
