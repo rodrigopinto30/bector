@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 
@@ -104,3 +105,44 @@ def test_sandbox_directory_is_private(workspace: Path, base: Path) -> None:
 def test_missing_workspace_raises(tmp_path: Path) -> None:
     with pytest.raises(WorkspaceError):
         TempDirSandboxProvider(tmp_path / "missing")
+
+
+class _Stuck:
+    """A removal that leaves the folder where it was, as when another user owns it."""
+
+    def __call__(self, *_args: object, **_kwargs: object) -> None:
+        return None
+
+
+def test_a_copy_the_sandbox_owns_is_left_for_it_without_a_warning(
+    workspace: Path,
+    base: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    box = TempDirSandboxProvider(workspace, base_dir=base).create()
+    monkeypatch.setattr("healer.adapters.tempdir_sandbox.shutil.rmtree", _Stuck())
+    monkeypatch.setattr(
+        "healer.adapters.tempdir_sandbox.os.getuid", lambda: box.root.stat().st_uid + 1
+    )
+    with caplog.at_level(logging.INFO, logger="healer.adapters.tempdir_sandbox"):
+        box.close()
+    assert box.root.exists()
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.INFO, f"Left {box.root} for the test sandbox, which owns it now")
+    ]
+
+
+def test_a_copy_that_this_user_owns_and_cannot_remove_is_still_a_warning(
+    workspace: Path,
+    base: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    box = TempDirSandboxProvider(workspace, base_dir=base).create()
+    monkeypatch.setattr("healer.adapters.tempdir_sandbox.shutil.rmtree", _Stuck())
+    with caplog.at_level(logging.INFO, logger="healer.adapters.tempdir_sandbox"):
+        box.close()
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.WARNING, f"Could not fully remove sandbox {box.root}")
+    ]
