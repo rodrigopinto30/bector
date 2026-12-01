@@ -33,8 +33,20 @@ class TempDirSandbox:
         if not self._root.exists():
             return
         shutil.rmtree(self._root, onerror=_force_remove)
-        if self._root.exists():
+        if not self._root.exists():
+            return
+        if self._owned_by_someone_else():
+            # The test sandbox has the copy while it runs, and deletes it by itself when this
+            # side is stopped, so there is nothing for the user to do or to read about.
+            logger.info("Left %s for the test sandbox, which owns it now", self._root)
+        else:
             logger.warning("Could not fully remove sandbox %s", self._root)
+
+    def _owned_by_someone_else(self) -> bool:
+        try:
+            return self._root.stat().st_uid != os.getuid()
+        except OSError:
+            return False
 
     def __enter__(self) -> "TempDirSandbox":
         return self

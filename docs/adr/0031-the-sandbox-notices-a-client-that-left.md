@@ -19,6 +19,7 @@ The test sandbox answers one request at a time (ADR 0015 and the sandbox server'
 - The restart of the sandbox that the app does after a stop is now only a safety net.
 - A cli that is killed after it created its copy but before its request was sent leaves a copy that is deleted only after two hours, and only after the next request.
 - Not done: the cli's own message when it is stopped, `Could not fully remove sandbox ...`, which it prints because it tries to delete the copy while the sandbox still owns it. The sandbox then deletes it, so the message is harmless, and it is the cli's to change.
+- Update, 2026-12-01: the cli no longer prints that message when the copy belongs to another user, which is the sandbox; it says it in the log at the level of information, and a copy that this user owns and cannot remove is still a warning.
 - Measured with the real sandbox, rebuilt from this change in an isolated Compose project with its own containers and volumes (the services of the person who built this were not touched):
   - With a test that sleeps, the cli was stopped with Ctrl+C: the `pytest` of the sandbox was gone 0.1 seconds after the signal, and 0.5 seconds on the final build, and the copies volume was empty. Killing the cli at once, with no chance to clean up, gave 0.2 seconds, and the copies volume was empty.
   - With a second run waiting behind the first, the second client left: its request was not run. Then the first client left, and a new run was served at once: 3.9 seconds in all, 1.3 of them the tests themselves.
