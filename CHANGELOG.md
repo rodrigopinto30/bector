@@ -13,6 +13,10 @@ Every notable change to this project, newest first. The format follows [Keep a C
 
 - The command line no longer prints `Could not fully remove sandbox ...` when a run of the tests is stopped. The copy belongs to the test sandbox while it runs, and the sandbox deletes it by itself when its client leaves, so there was nothing for anyone to do. A copy that this user owns and cannot remove is still a warning.
 
+### Security
+
+- `cross-spawn` is updated from 7.0.6 to 7.1.2 in the locks of the panel and of the desktop app, because of GHSA-ghv9-86vm-4v8m (command injection when spawning batch files on Windows). It is a dependency of the linter, so it is a development tool and not part of what ships, which the audit confirmed; the audit of both apps would have failed on it.
+
 ## [1.3.0] - 2026-11-24
 
 The desktop app does the whole round without the terminal: choose the project, run its tests, look for a fix, review it and apply it. The test sandbox also stops a run when its client leaves.
