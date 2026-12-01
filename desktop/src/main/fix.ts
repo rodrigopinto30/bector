@@ -65,7 +65,6 @@ interface Current {
   cancelled: boolean
   started: boolean
   /** The test sandbox could not be freed after the run was stopped. */
-  sandboxBusy: boolean
 }
 
 /**
@@ -149,7 +148,7 @@ export class Fixer {
     if (this.current !== null) {
       return refused(kind, "Something is already running. Wait for it, or stop it.")
     }
-    const current: Current = { kind, cancelled: false, started: false, sandboxBusy: false }
+    const current: Current = { kind, cancelled: false, started: false }
     this.current = current
     try {
       return await this.perform(current, id, options)
@@ -208,7 +207,7 @@ export class Fixer {
       }
     }
     if (current.cancelled) {
-      return cancelled(kind, false)
+      return cancelled(kind)
     }
     return kind === "test" ? this.runTests(current, options) : this.runFix(current, options)
   }
@@ -220,7 +219,7 @@ export class Fixer {
       TEST_TIMEOUT_MS,
     )
     if (current.cancelled) {
-      return cancelled("test", current.sandboxBusy)
+      return cancelled("test")
     }
     if (outcome.failed !== "") {
       return failedToRun("test", outcome.failed, outcome.error)
@@ -268,7 +267,7 @@ export class Fixer {
       options.tokens === null ? {} : { REPAIR_MAX_TOKENS: String(options.tokens) },
     )
     if (current.cancelled) {
-      return cancelled("fix", current.sandboxBusy)
+      return cancelled("fix")
     }
     if (outcome.failed !== "") {
       return failedToRun("fix", outcome.failed, outcome.error)
@@ -402,29 +401,14 @@ export class Fixer {
         },
       },
     )
-    const stopped = current.cancelled || result.failed === "timeout"
+    // The test sandbox notices that its client left, kills the run and deletes its copy, so
+    // there is nothing to free (ADR 0031).
     if (result.failed === "timeout") {
       await this.stopInside(current)
     }
     current.started = false
     await this.quiet(["rm", "-f", PID_FILE])
-    if (stopped) {
-      current.sandboxBusy = !(await this.freeSandbox())
-    }
     return { code: result.code, failed: result.failed, error, errors, timedOut }
-  }
-
-  /**
-   * The test sandbox goes on with the copy it was running until the tests end or hit their own
-   * limit, and answers one request at a time, so the next run would wait for it. Restarting it
-   * ends what it was running at once. It keeps nothing else.
-   */
-  private async freeSandbox(): Promise<boolean> {
-    const restarted = await this.deps.run("docker", ["compose", "restart", "-t", "2", "sandbox"], {
-      cwd: this.deps.root,
-      timeoutMs: 60_000,
-    })
-    return restarted.code === 0
   }
 
   /** Asks the program in the container to end. The run may not have written its id yet. */
@@ -486,15 +470,12 @@ function refused(kind: FixKind, message: string): FixResult {
   return { kind, outcome: "refused", message }
 }
 
-function cancelled(kind: FixKind, sandboxBusy: boolean): FixResult {
-  const said =
+function cancelled(kind: FixKind): FixResult {
+  const message =
     kind === "fix"
       ? "Your files were not changed. Tokens already used by Claude are not returned."
       : "Your files were not changed."
-  const busy = sandboxBusy
-    ? " The test sandbox could not be freed and may stay busy for a few minutes."
-    : ""
-  return { kind, outcome: "cancelled", message: said + busy }
+  return { kind, outcome: "cancelled", message }
 }
 
 /**
