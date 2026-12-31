@@ -1439,6 +1439,19 @@ def test_savings_of_one_project_cannot_be_grouped_by_project() -> None:
     assert result.stderr == "error: --project and --by project cannot be combined\n"
 
 
+def test_savings_without_project_adds_up_every_project() -> None:
+    record_incident("/home/ana/shop", used=100)
+    record_incident("/srv/shop", used=200)
+
+    result = runner.invoke(cli.app, ["savings"])
+
+    assert result.exit_code == 0, result.output
+    assert savings_rows(result.stdout) == [
+        ["2026-10-16", "2", "2", "0", "0", "2", "300", "0"],
+        ["total", "2", "2", "0", "0", "2", "300", "0"],
+    ]
+
+
 WAITING_AT = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 
 
