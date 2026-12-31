@@ -5,7 +5,7 @@ import signal
 import threading
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import cast
@@ -1407,6 +1407,26 @@ def test_savings_of_an_unknown_project_suggests_the_list_of_projects(
     assert result.stdout == ""
     assert result.stderr.startswith("error: ")
     assert "healer savings --by project" in result.stderr
+
+
+def test_savings_of_a_project_with_no_incidents_in_the_last_days() -> None:
+    record_incident("/home/ana/shop", at=datetime.now(UTC) - timedelta(days=30))
+    record_incident("/home/ana/blog", at=datetime.now(UTC))
+
+    result = runner.invoke(cli.app, ["savings", "--project", "shop", "--days", "7"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout == "no incidents of /home/ana/shop in the last 7 days\n"
+
+
+def test_savings_does_not_mix_projects_when_only_one_has_recent_incidents() -> None:
+    record_incident("/home/ana/shop", at=datetime.now(UTC) - timedelta(days=30))
+    record_incident("/srv/shop", at=datetime.now(UTC))
+
+    result = runner.invoke(cli.app, ["savings", "--project", "shop", "--days", "7"])
+
+    assert result.exit_code == 2
+    assert "/home/ana/shop, /srv/shop" in result.stderr
 
 
 WAITING_AT = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)

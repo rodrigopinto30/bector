@@ -19,7 +19,7 @@ from healer.domain.diagnosis import Diagnosis
 from healer.domain.errors import HealerError, RejectedMessageError
 from healer.domain.execution import RunReport
 from healer.domain.history import Shared, run_record
-from healer.domain.ledger import LedgerSummary, of_project, summarize, total
+from healer.domain.ledger import LedgerSummary, find_project, summarize, total
 from healer.domain.patch import AppliedPatch, Patch, parse_patch
 from healer.domain.proposal import SYSTEM_PROMPT, TokenUsage, render_request
 from healer.domain.ranking import results_of
@@ -1060,12 +1060,18 @@ def savings(
     """Show the tokens spent fixing errors and the tokens saved by reusing solutions."""
     since = datetime.now(UTC) - timedelta(days=days) if days is not None else None
     try:
-        entries = build_ledger(Settings()).entries(since)
+        ledger = build_ledger(Settings())
+        entries = ledger.entries(since)
         if project is not None:
-            entries = of_project(entries, project)
+            # Looked up in the whole ledger: --days must not hide a project or a namesake.
+            path = find_project(ledger.entries(), project)
+            entries = [e for e in entries if e.project == path]
     except HealerError as exc:
         typer.echo(f"error: {_printable(str(exc))}", err=True)
         raise typer.Exit(code=2) from exc
+    if project is not None and not entries:
+        typer.echo(f"no incidents of {_printable(path)} in the last {days} days")
+        return
     if not entries:
         typer.echo("no incidents recorded yet; 'healer run' records them")
         return
