@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from healer.domain.errors import LedgerError
 from healer.domain.proposal import TokenUsage
 from healer.domain.repair import AttemptSource, RepairResult, RepairStatus
 
@@ -79,8 +80,17 @@ def ledger_entry(result: RepairResult, *, project: str, at: datetime) -> LedgerE
 
 
 def of_project(entries: Iterable[LedgerEntry], name: str) -> list[LedgerEntry]:
-    """The incidents of the project with this full path or folder name."""
-    return [e for e in entries if name in (e.project, PurePath(e.project).name)]
+    """The incidents of the project with this full path or folder name.
+
+    Raises LedgerError when several projects match, so they are never added up.
+    """
+    found = [e for e in entries if name in (e.project, PurePath(e.project).name)]
+    paths = sorted({e.project for e in found})
+    if len(paths) > 1:
+        raise LedgerError(
+            f"several projects are called {name}: {', '.join(paths)}; pass the full path of one"
+        )
+    return found
 
 
 def summarize(entries: Iterable[LedgerEntry], by: Grouping) -> list[LedgerSummary]:

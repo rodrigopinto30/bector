@@ -1061,11 +1061,11 @@ def savings(
     since = datetime.now(UTC) - timedelta(days=days) if days is not None else None
     try:
         entries = build_ledger(Settings()).entries(since)
+        if project is not None:
+            entries = of_project(entries, project)
     except HealerError as exc:
-        typer.echo(f"error: {exc}", err=True)
+        typer.echo(f"error: {_printable(str(exc))}", err=True)
         raise typer.Exit(code=2) from exc
-    if project is not None:
-        entries = of_project(entries, project)
     if not entries:
         typer.echo("no incidents recorded yet; 'healer run' records them")
         return

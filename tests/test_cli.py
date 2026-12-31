@@ -1382,6 +1382,18 @@ def test_savings_finds_a_project_by_its_path_or_its_folder_name(name: str) -> No
     assert savings_rows(result.stdout)[-1] == ["total", "1", "1", "0", "0", "1", "100", "0"]
 
 
+def test_savings_does_not_mix_two_projects_with_the_same_folder_name() -> None:
+    record_incident("/home/ana/shop")
+    record_incident("/srv/shop")
+
+    result = runner.invoke(cli.app, ["savings", "--project", "shop"])
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert result.stderr.startswith("error: ")
+    assert "/home/ana/shop, /srv/shop" in result.stderr
+
+
 WAITING_AT = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 
 
