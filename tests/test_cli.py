@@ -1429,6 +1429,16 @@ def test_savings_does_not_mix_projects_when_only_one_has_recent_incidents() -> N
     assert "/home/ana/shop, /srv/shop" in result.stderr
 
 
+def test_savings_of_one_project_cannot_be_grouped_by_project() -> None:
+    record_incident("/home/ana/shop")
+
+    result = runner.invoke(cli.app, ["savings", "--project", "shop", "--by", "project"])
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert result.stderr == "error: --project and --by project cannot be combined\n"
+
+
 WAITING_AT = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 
 

@@ -1058,6 +1058,9 @@ def savings(
     ] = None,
 ) -> None:
     """Show the tokens spent fixing errors and the tokens saved by reusing solutions."""
+    if project is not None and by is Grouping.PROJECT:
+        typer.echo("error: --project and --by project cannot be combined", err=True)
+        raise typer.Exit(code=2)
     since = datetime.now(UTC) - timedelta(days=days) if days is not None else None
     try:
         ledger = build_ledger(Settings())
