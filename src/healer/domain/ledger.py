@@ -82,10 +82,14 @@ def ledger_entry(result: RepairResult, *, project: str, at: datetime) -> LedgerE
 def of_project(entries: Iterable[LedgerEntry], name: str) -> list[LedgerEntry]:
     """The incidents of the project with this full path or folder name.
 
-    Raises LedgerError when several projects match, so they are never added up.
+    Raises LedgerError when no project matches, or when several do, so they are never added up.
     """
     found = [e for e in entries if name in (e.project, PurePath(e.project).name)]
     paths = sorted({e.project for e in found})
+    if not paths:
+        raise LedgerError(
+            f"no project called {name} is recorded; 'healer savings --by project' lists them"
+        )
     if len(paths) > 1:
         raise LedgerError(
             f"several projects are called {name}: {', '.join(paths)}; pass the full path of one"

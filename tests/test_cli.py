@@ -1394,6 +1394,21 @@ def test_savings_does_not_mix_two_projects_with_the_same_folder_name() -> None:
     assert "/home/ana/shop, /srv/shop" in result.stderr
 
 
+@pytest.mark.parametrize("recorded", [(), ("/home/ana/shop",)])
+def test_savings_of_an_unknown_project_suggests_the_list_of_projects(
+    recorded: tuple[str, ...],
+) -> None:
+    for project in recorded:
+        record_incident(project)
+
+    result = runner.invoke(cli.app, ["savings", "--project", "sho"])
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert result.stderr.startswith("error: ")
+    assert "healer savings --by project" in result.stderr
+
+
 WAITING_AT = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 
 
