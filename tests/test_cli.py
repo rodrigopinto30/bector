@@ -1371,6 +1371,17 @@ def test_savings_of_one_project_shows_only_its_incidents_per_day() -> None:
     ]
 
 
+@pytest.mark.parametrize("name", ["/home/ana/shop", "shop"])
+def test_savings_finds_a_project_by_its_path_or_its_folder_name(name: str) -> None:
+    record_incident("/home/ana/shop", used=100)
+    record_incident("/home/ana/webshop", used=5_000)
+
+    result = runner.invoke(cli.app, ["savings", "--project", name])
+
+    assert result.exit_code == 0, result.output
+    assert savings_rows(result.stdout)[-1] == ["total", "1", "1", "0", "0", "1", "100", "0"]
+
+
 WAITING_AT = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 
 

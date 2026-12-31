@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from enum import StrEnum
+from pathlib import PurePath
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -77,9 +78,9 @@ def ledger_entry(result: RepairResult, *, project: str, at: datetime) -> LedgerE
     )
 
 
-def of_project(entries: Iterable[LedgerEntry], project: str) -> list[LedgerEntry]:
-    """The incidents of one project."""
-    return [e for e in entries if e.project == project]
+def of_project(entries: Iterable[LedgerEntry], name: str) -> list[LedgerEntry]:
+    """The incidents of the project with this full path or folder name."""
+    return [e for e in entries if name in (e.project, PurePath(e.project).name)]
 
 
 def summarize(entries: Iterable[LedgerEntry], by: Grouping) -> list[LedgerSummary]:
