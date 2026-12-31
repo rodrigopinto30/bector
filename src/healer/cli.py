@@ -19,7 +19,7 @@ from healer.domain.diagnosis import Diagnosis
 from healer.domain.errors import HealerError, RejectedMessageError
 from healer.domain.execution import RunReport
 from healer.domain.history import Shared, run_record
-from healer.domain.ledger import LedgerSummary, summarize, total
+from healer.domain.ledger import LedgerSummary, of_project, summarize, total
 from healer.domain.patch import AppliedPatch, Patch, parse_patch
 from healer.domain.proposal import SYSTEM_PROMPT, TokenUsage, render_request
 from healer.domain.ranking import results_of
@@ -1053,6 +1053,9 @@ def savings(
     days: Annotated[
         int | None, typer.Option("--days", min=1, help="Only the incidents of the last N days")
     ] = None,
+    project: Annotated[
+        str | None, typer.Option("--project", help="Only the incidents of this project")
+    ] = None,
 ) -> None:
     """Show the tokens spent fixing errors and the tokens saved by reusing solutions."""
     since = datetime.now(UTC) - timedelta(days=days) if days is not None else None
@@ -1061,6 +1064,8 @@ def savings(
     except HealerError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(code=2) from exc
+    if project is not None:
+        entries = of_project(entries, project)
     if not entries:
         typer.echo("no incidents recorded yet; 'healer run' records them")
         return

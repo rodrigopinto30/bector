@@ -20,9 +20,10 @@ from healer.adapters.sqlite_outbox import SqliteOutbox
 from healer.config import Settings
 from healer.domain.errors import ExecutionError, SharingError
 from healer.domain.history import run_id
+from healer.domain.ledger import LedgerEntry, Resolution
 from healer.domain.patch import FileEdit, Patch, parse_patch
 from healer.domain.proposal import Proposal, TokenUsage
-from healer.domain.repair import AttemptOutcome, AttemptSource
+from healer.domain.repair import AttemptOutcome, AttemptSource, RepairStatus
 from healer.domain.sharing import (
     Evidence,
     FixResult,
@@ -1330,6 +1331,44 @@ def test_savings_without_incidents() -> None:
     result = runner.invoke(cli.app, ["savings"])
     assert result.exit_code == 0
     assert "no incidents recorded yet" in result.stdout
+
+
+def record_incident(
+    project: str, at: datetime = datetime(2026, 10, 16, 9, 30, tzinfo=UTC), used: int = 1_000
+) -> None:
+    build_ledger(Settings()).record(
+        LedgerEntry(
+            recorded_at=at,
+            project=project,
+            signature="s" * 64,
+            error_type="KeyError",
+            status=RepairStatus.FIXED,
+            resolution=Resolution.MODEL,
+            model_attempts=1,
+            usage=TokenUsage(input_tokens=used, output_tokens=0),
+            tokens_saved=0,
+        )
+    )
+
+
+def savings_rows(output: str) -> list[list[str]]:
+    """The rows under the header of the savings table."""
+    return [line.split() for line in output.splitlines()[1:] if line]
+
+
+def test_savings_of_one_project_shows_only_its_incidents_per_day() -> None:
+    record_incident("/home/ana/shop", used=100)
+    record_incident("/home/ana/blog", used=5_000)
+    record_incident("/home/ana/shop", at=datetime(2026, 10, 17, 9, 30, tzinfo=UTC), used=200)
+
+    result = runner.invoke(cli.app, ["savings", "--project", "/home/ana/shop"])
+
+    assert result.exit_code == 0, result.output
+    assert savings_rows(result.stdout) == [
+        ["2026-10-16", "1", "1", "0", "0", "1", "100", "0"],
+        ["2026-10-17", "1", "1", "0", "0", "1", "200", "0"],
+        ["total", "2", "2", "0", "0", "2", "300", "0"],
+    ]
 
 
 WAITING_AT = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)

@@ -77,6 +77,11 @@ def ledger_entry(result: RepairResult, *, project: str, at: datetime) -> LedgerE
     )
 
 
+def of_project(entries: Iterable[LedgerEntry], project: str) -> list[LedgerEntry]:
+    """The incidents of one project."""
+    return [e for e in entries if e.project == project]
+
+
 def summarize(entries: Iterable[LedgerEntry], by: Grouping) -> list[LedgerSummary]:
     """One row per day (UTC) or project, oldest day or alphabetical project first."""
     key: Callable[[LedgerEntry], str] = (
