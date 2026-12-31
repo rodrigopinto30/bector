@@ -8,6 +8,12 @@ Every notable change to this project, newest first. The format follows [Keep a C
 
 - `healer savings --project NAME` shows the incidents and the tokens spent and saved per day for one project only. The name is the full path of the project, as `--by project` shows it, or the name of its folder. When several projects have that folder name, the command lists their paths instead of adding them up. It works with `--days`, not with `--by project`.
 
+### Security
+
+- `filelock` is updated from 4.2.9 to 4.7.0 in `requirements.lock`, because of its known vulnerabilities. Run `./stop.sh && ./start.sh` to rebuild the images.
+- The audit now ignores the four vulnerabilities of `orjson` 3.13.0 (PYSEC-2026-4403 to 4406), which has no fixed version yet. `audit-exceptions.txt` says why they do not apply and when that would change.
+- `minimatch` is updated to 11.0.31 in the locks of the panel and of the desktop app, and `js-yaml` to 4.3.3 in the lock of the panel, because of their known vulnerabilities. Both are development tools and not part of what ships.
+
 ## [1.4.0] - 2026-12-01
 
 The desktop app gives more control over a run and can use a key without saving it: the test command, the attempts, the time and the tokens of a run, which error to fix, and a key for one session when the secret store cannot keep one.

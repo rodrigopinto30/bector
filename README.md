@@ -755,11 +755,11 @@ It takes about 12 seconds for Python files. A commit with no Python, no panel an
 ```
 
 ```text
-No known vulnerabilities found, 5 ignored
+No known vulnerabilities found, 13 ignored
 ```
 
 - **After `lock` or `upgrade`,** review `git diff requirements.lock`, rebuild with `./stop.sh && ./start.sh` and run the tests. A version that changes on its own no longer happens: the images change only when the lock does.
-- **The audit uses `pip-audit`** and fails on any known vulnerability, except those listed in `audit-exceptions.txt`, each with the reason it does not apply. Today these are the four vulnerabilities of chromadb 1.5.9, which has no fixed version yet: all of them are in Chroma's HTTP server, and this project uses Chroma only embedded, with no server. Remove an entry as soon as a fixed version is locked.
+- **The audit uses `pip-audit`** and fails on any known vulnerability, except those listed in `audit-exceptions.txt`, each with the reason it does not apply. Today these are four vulnerabilities of chromadb 1.5.9 and four of orjson 3.13.0, neither with a fixed version yet. The ones of chromadb are all in Chroma's HTTP server, and this project uses Chroma only embedded, with no server. orjson comes with chromadb, langgraph-sdk and langsmith, and what healer and its test suite run does not call it. mypy, a development tool, uses it only with its own local cache, not with data from outside. That reason stops being true if LangSmith tracing is turned on, which any of these four environment variables can do: `LANGSMITH_TRACING`, `LANGSMITH_TRACING_V2`, `LANGCHAIN_TRACING` or `LANGCHAIN_TRACING_V2`. Remove an entry as soon as a fixed version is locked.
 - The lock is universal: it also has the packages and hashes for other platforms, such as Apple Silicon, so the images build the same way there.
 - The system packages of the image (`git`, `build-essential`) still come from Debian's repositories without pinned versions.
 
