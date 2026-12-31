@@ -4,6 +4,10 @@ Every notable change to this project, newest first. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- `healer savings --project NAME` shows the incidents and the tokens spent and saved per day for one project only. The name is the full path of the project, as `--by project` shows it, or the name of its folder. When several projects have that folder name, the command lists their paths instead of adding them up. It works with `--days`, not with `--by project`.
+
 ## [1.4.0] - 2026-12-01
 
 The desktop app gives more control over a run and can use a key without saving it: the test command, the attempts, the time and the tokens of a run, which error to fix, and a key for one session when the secret store cannot keep one.

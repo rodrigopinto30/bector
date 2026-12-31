@@ -144,7 +144,7 @@ Run each one inside the container, as `docker compose exec cli healer <command>`
 | --- | --- |
 | `run` | Finds a fix until the tests pass, tests it on a copy and offers to apply it. This is the main command. |
 | `apply FILE` | Tests a saved patch on a copy and, if you accept, writes it to your files. |
-| `savings` | Shows the tokens spent and saved, per day or per project. |
+| `savings` | Shows the tokens spent and saved, per day or per project. `--project NAME` shows the days of one project. |
 | `doctor` | Checks the dependencies, the API key and the sharing setup. |
 | `version` | Shows the installed version. |
 | `index` | Indexes the workspace. Only changed files are parsed again. |
@@ -356,6 +356,7 @@ spent      1 attempt, 0 tokens in, 0 out; saved about 2909 tokens
 ```bash
 docker compose exec cli healer savings                         # one row per day (UTC)
 docker compose exec cli healer savings --by project --days 7
+docker compose exec cli healer savings --project shop --days 7   # one row per day, one project
 ```
 
 ```text
@@ -366,6 +367,8 @@ total               2      2           1          0            2         2909   
 
 reuse avoided 50% of the tokens these incidents would have cost
 ```
+
+`--project` shows the days, the total and the share of one project only. It takes the full path that `--by project` shows, or just the name of its folder. When two projects have a folder with the same name, pass the full path. It works with `--days`, not with `--by project`.
 
 - **Verified, never trusted.** A stored solution is always tested again. If it no longer fits the code or the tests still fail, it is discarded and Claude is asked, with the failed replay included as an earlier attempt.
 - **What is stored:** one solution per signature in a per-workspace Chroma collection (`solutions-...`): the patch, the explanation, the model, the tokens it cost, and the evidence that the tests failed before it and passed after it. This is the record that is shared between machines.
