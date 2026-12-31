@@ -11,13 +11,15 @@ GHSA-36p7-vc44-83pf  chromadb server: code injection through the update collecti
 GHSA-2wm9-hf6c-p5cr  chromadb server: an authenticated user can reach any tenant's collections
 GHSA-xph7-9rjv-w5fr  chromadb server: SimpleRBACAuthorizationProvider ignores which tenant a permission is for
 #
-# orjson 3.13.0, the latest version, with no fixed one yet. This project does not use orjson
-# itself: it comes with chromadb, langgraph-sdk and langsmith. src/ imports neither of the last
-# two, Chroma is used only embedded, and the whole test suite makes no orjson call. This stops
-# being true if LangSmith tracing is turned on with an environment variable (LANGSMITH_TRACING
-# or LANGCHAIN_TRACING_V2), which makes LangSmith use orjson, or if Chroma or LangGraph start
-# to be used in another way. Remove all four as soon as a fixed version is locked.
-PYSEC-2026-4403  orjson: not used by this project, see above
-PYSEC-2026-4404  orjson: not used by this project, see above
-PYSEC-2026-4405  orjson: not used by this project, see above
-PYSEC-2026-4406  orjson: not used by this project, see above
+# orjson 3.13.0, the latest version, with no fixed one yet. It comes with chromadb, langgraph-sdk
+# and langsmith. What healer and its test suite run does not call it: src/ imports neither of the
+# last two, Chroma is used only embedded, and the whole test suite makes no orjson call. mypy, a
+# development tool, uses it only with its own local cache, not with data from outside. This reason
+# stops being true if LangSmith tracing is turned on, which any of these four environment
+# variables can do: LANGSMITH_TRACING, LANGSMITH_TRACING_V2, LANGCHAIN_TRACING or
+# LANGCHAIN_TRACING_V2. It also stops if Chroma or LangGraph start to be used in another way.
+# Remove all four entries as soon as a fixed version is locked.
+PYSEC-2026-4403  orjson: not called by healer, see above
+PYSEC-2026-4404  orjson: not called by healer, see above
+PYSEC-2026-4405  orjson: not called by healer, see above
+PYSEC-2026-4406  orjson: not called by healer, see above
