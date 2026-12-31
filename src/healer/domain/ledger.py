@@ -3,10 +3,12 @@
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from enum import StrEnum
+from pathlib import PurePath
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from healer.domain.errors import LedgerError
 from healer.domain.proposal import TokenUsage
 from healer.domain.repair import AttemptSource, RepairResult, RepairStatus
 
@@ -75,6 +77,23 @@ def ledger_entry(result: RepairResult, *, project: str, at: datetime) -> LedgerE
         usage=result.usage,
         tokens_saved=result.tokens_saved,
     )
+
+
+def find_project(entries: Iterable[LedgerEntry], name: str) -> str:
+    """The recorded project with this full path or folder name.
+
+    Raises LedgerError when no project matches, or when several do, so they are never added up.
+    """
+    paths = sorted({e.project for e in entries if name in (e.project, PurePath(e.project).name)})
+    if not paths:
+        raise LedgerError(
+            f"no project called {name} is recorded; 'healer savings --by project' lists them"
+        )
+    if len(paths) > 1:
+        raise LedgerError(
+            f"several projects are called {name}: {', '.join(paths)}; pass the full path of one"
+        )
+    return paths[0]
 
 
 def summarize(entries: Iterable[LedgerEntry], by: Grouping) -> list[LedgerSummary]:

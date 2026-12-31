@@ -8,7 +8,14 @@ from healer.adapters.sqlite_ledger import SqliteLedger
 from healer.domain.diagnosis import Diagnosis, TracedError
 from healer.domain.errors import LedgerError
 from healer.domain.execution import RunReport, RunResult
-from healer.domain.ledger import LedgerEntry, Resolution, ledger_entry, summarize, total
+from healer.domain.ledger import (
+    LedgerEntry,
+    Resolution,
+    find_project,
+    ledger_entry,
+    summarize,
+    total,
+)
 from healer.domain.patch import FileEdit, Patch
 from healer.domain.proposal import Proposal, TokenUsage
 from healer.domain.repair import (
@@ -65,6 +72,16 @@ def test_summary_per_day_and_total() -> None:
 def test_summary_per_project() -> None:
     rows = summarize([entry(project="/b"), entry(project="/a"), entry(project="/b")], "project")
     assert [(r.key, r.incidents) for r in rows] == [("/a", 1), ("/b", 2)]
+
+
+def test_find_project_by_full_path_or_folder_name() -> None:
+    entries = [entry(project="/a/shop"), entry(project="/a/shop"), entry(project="/b/shop-api")]
+    assert find_project(entries, "/a/shop") == "/a/shop"
+    assert find_project(entries, "shop") == "/a/shop"
+    with pytest.raises(LedgerError, match="no project called sho "):
+        find_project(entries, "sho")
+    with pytest.raises(LedgerError, match="/a/shop, /c/shop"):
+        find_project([*entries, entry(project="/c/shop")], "shop")
 
 
 def test_no_entry_when_nothing_was_attempted() -> None:

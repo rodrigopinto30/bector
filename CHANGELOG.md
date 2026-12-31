@@ -4,6 +4,10 @@ Every notable change to this project, newest first. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- `healer savings --project NAME` shows the incidents and the tokens spent and saved per day for one project only. The name is the full path of the project, as `--by project` shows it, or the name of its folder. When several projects have that folder name, the command lists their paths instead of adding them up. It works with `--days`, not with `--by project`.
+
 ### Security
 
 - `filelock` is updated from 4.2.9 to 4.7.0 in `requirements.lock`, because of its known vulnerabilities. Run `./stop.sh && ./start.sh` to rebuild the images.
